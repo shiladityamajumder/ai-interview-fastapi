@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" xml:lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your OTP Code</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #ffd3b6;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 600px;
+            margin: 20px auto;
+            background: #ffffff;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        .header {
+            padding: 20px;
+            text-align: center;
+            border-top: 8px solid #ffaaa5;
+            border-bottom: 4px solid #ffd3b6;
+        }
+        .header img {
+            max-width: 150px;
+            display: block;
+            margin: 0 auto;
+        }
+        .header h1 {
+            color: #333;
+            font-size: 24px;
+            margin-top: 10px;
+        }
+        .content {
+            padding: 20px;
+            text-align: center;
+            background: linear-gradient(135deg, #ffd3b6 30%, #ffaaa5 100%);
+            border-radius: 0 0 10px 10px;
+        }
+        .content h2 {
+            color: #333;
+        }
+        .content p {
+            color: #ffffff;
+            font-size: 16px;
+            line-height: 1.6;
+        }
+        .otp-box {
+            font-size: 28px;
+            font-weight: bold;
+            background: #fff;
+            padding: 12px 24px;
+            border-radius: 6px;
+            color: #ff6f61;
+            margin: 20px auto;
+            display: inline-block;
+            letter-spacing: 4px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+        }
+        .footer {
+            background: linear-gradient(to right, #ffaaa5, #ffd3b6);
+            color: #ffffff;
+            text-align: center;
+            padding: 10px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header with Embedded Logo -->
+        <div class="header">
+            <img src="cid:{{ logo_cid }}" alt="Platform Logo">
+            <h1>Verify Your Account</h1>
+        </div>
+
+        <!-- OTP Content -->
+        <div class="content">
+            <h2>Hello!</h2>
+            <p>Your One-Time Password (OTP) for verifying your account is:</p>
+            <div class="otp-box">{{ otp }}</div>
+            <p>This OTP is valid for 10 minutes only. Please do not share it with anyone.</p>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            Sent to: {{ contact_value }}<br>
+            &copy; {{ current_year }} Our Platform. All rights reserved.
+        </div>
+    </div>
+</body>
+</html>
