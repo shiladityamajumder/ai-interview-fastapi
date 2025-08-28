@@ -42,6 +42,9 @@ class AuthErrors:
     TOKEN_REQUIRED = _("Token is required.")
     REFRESH_TOKEN_INVALID = _("Invalid or expired refresh token.")
     SESSION_EXPIRED = _("Session has expired. Please log in again.")
+    OTP_ALREADY_SENT = _("An OTP has already been sent recently. Please wait before requesting a new one.")
+    OTP_GENERATION_FAILED = _("Failed to generate OTP. Please try again.")
+    OTP_DELIVERY_FAILED = _("Failed to send OTP. Please try again.")
 
 
 # =============================== #

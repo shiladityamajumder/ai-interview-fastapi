@@ -37,6 +37,7 @@ app = FastAPI(
     debug=settings.DEBUG,
     version="1.0.0",
     docs_url=f"{settings.API_V1_STR}/docs",
+    redoc_url=f"{settings.API_V1_STR}/redoc",
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
 )
 
@@ -44,9 +45,9 @@ app = FastAPI(
 #     Exception Handlers      #
 # =========================== #
 app.add_exception_handler(APIException, api_exception_handler)
-app.add_exception_handler(RequestValidationError, validation_exception_handler)  
-app.add_exception_handler(StarletteHTTPException, http_exception_handler)       
 app.add_exception_handler(Exception, unhandled_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 
 # =========================== #
 #     Middleware & Events     #

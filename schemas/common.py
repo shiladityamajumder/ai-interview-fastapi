@@ -83,3 +83,51 @@ def create_success_response(
         status_code=code,
         content=jsonable_encoder(response.model_dump())
     )
+
+
+class StandardResponse(BaseModel):
+    """
+    Unified success response for all endpoints.
+    """    
+    success: bool = True
+    status: str = "success"
+    code: int
+    message: str
+    data: Optional[Any] = None
+    meta: SuccessMeta
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "success": True,
+                "status": "success",
+                "code": 200,
+                "message": "Some Readable Success Message",
+                "data": {
+                    "result": [
+                        {
+                            "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                            "...": "some data",
+                            "created_at": "2025-08-21T08:05:50.330Z",
+                            "last_modified_at": "2025-08-21T08:05:50.330Z",
+                            "is_active": True
+                        }
+                    ]
+                },
+                "meta": {
+                    "pagination": {
+                        "total_count": 31,
+                        "page_count": 4,
+                        "current_page": 1,
+                        "limit": 10,
+                        "offset": 0,
+                        "has_next": True
+                    },
+                    "request_id": "e4a1c9b0-45ef-4fd1-9f89-23de42c13b90",
+                    "api_version": "v1",
+                    "timestamp": "2025-08-21T08:05:50.330Z",
+                    "execution_time_ms": 12
+                }
+            }
+        }
+    }

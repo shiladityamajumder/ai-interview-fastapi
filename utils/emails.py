@@ -8,7 +8,8 @@ from datetime import datetime
 from fastapi import status, HTTPException
 
 from core.config import settings
-from core.exceptions import build_error_response
+from core.exceptions import APIException
+# build_error_response
 
 
 # ========== Constants ==========
@@ -35,6 +36,8 @@ def send_email_with_template(
         template_name (str): HTML template filename.
         context (dict): Variables for HTML substitution.
         embed_logo (bool): Whether to embed the logo inline.
+    Raises:
+            APIException: If email sending fails or the template is not found.
     """
     try:
         # --- Load and render template ---
@@ -72,11 +75,8 @@ def send_email_with_template(
             server.sendmail(settings.SMTP_FROM_EMAIL, to_email, msg.as_string())
 
     except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=build_error_response(
-                message="Email sending failed",
-                details=str(e),
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+        raise APIException(
+            message="Email sending failed",
+            code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            errors=[{"field": None, "message": str(e)}]
         )

@@ -17,8 +17,8 @@ from enum import Enum
 # ! Used in models/user.py
 class ContactTypeEnum(str, Enum):
     """Defines the types of contact methods used for verification."""
-    EMAIL = "email"
-    PHONE = "phone"
+    EMAIL = "EMAIL"
+    PHONE = "PHONE"
 
 
 # ! Used in models/user.py

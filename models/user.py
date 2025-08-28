@@ -29,6 +29,8 @@ from sqlalchemy.dialects.postgresql import UUID, VARCHAR, ENUM
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # =========================== #
 #     Internal App Imports    #
@@ -161,17 +163,33 @@ class VerificationToken(Base):
         return ''.join(secrets.choice('0123456789') for _ in range(length))
 
     @classmethod
-    def create_or_update_token(
+    async def get_active_token_for_contact(
+        cls, db: AsyncSession, contact_type: str, contact_value: str
+    ) -> Optional["VerificationToken"]:
+        """Retrieve the most recent active, unverified token for a contact."""
+        stmt = (
+            select(cls)
+            .where(
+                cls.contact_type == contact_type,
+                cls.contact_value == contact_value,
+                cls.is_active == True,
+                cls.is_verified == False
+            )
+            .order_by(cls.created_at.desc())
+        )
+        result = await db.execute(stmt)
+        return result.scalars().first()
+
+    @classmethod
+    async def create_or_update_token(
         cls,
-        db: Session,
+        db: AsyncSession,
         contact_type: str,
         contact_value: str,
         expires_in: int = 10
     ) -> "VerificationToken":
-        """
-        Creates or updates a token for a contact. Prevents resending if <2 minutes old.
-        """
-        existing = cls.get_active_token_for_contact(db, contact_type, contact_value)
+        """Creates or updates a token for a contact."""
+        existing = await cls.get_active_token_for_contact(db, contact_type, contact_value)
         now = datetime.now(timezone.utc)
 
         if existing:
@@ -182,9 +200,8 @@ class VerificationToken(Base):
             if delta < timedelta(minutes=2):
                 raise ValueError("OTP already sent. Please wait 2 minutes before requesting again.")
 
-            # Update existing token using raw SQL
             new_token = cls.generate_otp()
-            result = db.execute(
+            result = await db.execute(
                 text("""
                     UPDATE verification_tokens
                     SET token = :token,
@@ -192,8 +209,7 @@ class VerificationToken(Base):
                         created_at = :created_at,
                         last_modified_at = :last_modified_at
                     WHERE id = :id
-                    RETURNING id, contact_type, contact_value, token, is_verified, 
-                                expires_at, created_at, last_modified_at, is_active
+                    RETURNING *
                 """),
                 {
                     "id": str(existing.id),
@@ -203,34 +219,24 @@ class VerificationToken(Base):
                     "last_modified_at": now
                 }
             )
-            row = result.fetchone()
-            db.commit()
-            return cls(
-                id=row["id"],
-                contact_type=row["contact_type"],
-                contact_value=row["contact_value"],
-                token=row["token"],
-                is_verified=row["is_verified"],
-                expires_at=row["expires_at"],
-                created_at=row["created_at"],
-                last_modified_at=row["last_modified_at"],
-                is_active=row["is_active"]
-            )
+            row = result.mappings().first()
+            await db.commit()
+            return cls(**row)
 
-        # Create new token using raw SQL
+        # Create new token
         new_id = uuid.uuid4()
         new_token = cls.generate_otp()
-        result = db.execute(
+        result = await db.execute(
             text("""
                 INSERT INTO verification_tokens (
-                    id, contact_type, contact_value, token, is_verified, 
+                    id, contact_type, contact_value, token, is_verified,
                     expires_at, created_at, last_modified_at, is_active
-                ) VALUES (
+                )
+                VALUES (
                     :id, :contact_type, :contact_value, :token, :is_verified,
                     :expires_at, :created_at, :last_modified_at, :is_active
                 )
-                RETURNING id, contact_type, contact_value, token, is_verified, 
-                            expires_at, created_at, last_modified_at, is_active
+                RETURNING *
             """),
             {
                 "id": new_id,
@@ -244,29 +250,16 @@ class VerificationToken(Base):
                 "is_active": True
             }
         )
-        row = result.fetchone()
-        db.commit()
-        return cls(
-            id=row["id"],
-            contact_type=row["contact_type"],
-            contact_value=row["contact_value"],
-            token=row["token"],
-            is_verified=row["is_verified"],
-            expires_at=row["expires_at"],
-            created_at=row["created_at"],
-            last_modified_at=row["last_modified_at"],
-            is_active=row["is_active"]
-        )
-
+        row = result.mappings().first()
+        await db.commit()
+        return cls(**row)
+    
     @classmethod
-    def verify_otp(cls, db: Session, contact_type: str, contact_value: str, otp: str) -> str:
-        """
-        Validates OTP. Returns:
-        - "verified" if correct and not expired
-        - "invalid" if not matching
-        - "expired" if expired
-        """
-        token = cls.get_active_token_for_contact(db, contact_type, contact_value)
+    async def verify_otp(
+        cls, db: AsyncSession, contact_type: str, contact_value: str, otp: str
+    ) -> str:
+        """Validates OTP."""
+        token = await cls.get_active_token_for_contact(db, contact_type, contact_value)
         if not token:
             return "invalid"
 
@@ -274,16 +267,15 @@ class VerificationToken(Base):
             return "invalid"
 
         if token.is_expired():
-            token.soft_delete(db)
+            token.soft_delete()
+            await db.commit()
             return "expired"
 
-        # Mark token as verified using ORM for single-row update
         token.is_verified = True
         token.last_modified_at = datetime.now(timezone.utc)
-        db.commit()
+        await db.commit()
 
-        # Cleanup other tokens using raw SQL
-        db.execute(
+        await db.execute(
             text("""
                 DELETE FROM verification_tokens
                 WHERE contact_type = :contact_type
@@ -296,26 +288,13 @@ class VerificationToken(Base):
                 "token_id": str(token.id)
             }
         )
-        db.commit()
+        await db.commit()
 
         return "verified"
 
     @classmethod
-    def get_active_token_for_contact(
-        cls, db: Session, contact_type: str, contact_value: str
-    ) -> Optional["VerificationToken"]:
-        """Retrieve the most recent active, unverified token for a contact."""
-        return db.query(cls).filter(
-            cls.contact_type == contact_type,
-            cls.contact_value == contact_value,
-            cls.is_active == True,
-            cls.is_verified == False
-        ).order_by(cls.created_at.desc()).first()
-
-    @classmethod
-    def deactivate_all_previous_tokens(cls, db: Session, contact_type: str, contact_value: str):
-        """Soft-deletes all previous active tokens."""
-        db.execute(
+    async def deactivate_all_previous_tokens(cls, db: AsyncSession, contact_type: str, contact_value: str):
+        await db.execute(
             text("""
                 UPDATE verification_tokens
                 SET is_active = FALSE, last_modified_at = :now
@@ -330,7 +309,7 @@ class VerificationToken(Base):
                 "now": datetime.now(timezone.utc)
             }
         )
-        db.commit()
+        await db.commit()
 
 
 # # ? The User model is used to store user information in the database.

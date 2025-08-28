@@ -1,33 +1,51 @@
 # services/verification_token.py
 
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 from models.user import VerificationToken
 from schemas.user import OTPRequestSchema, OTPVerifySchema, OTPMinimalSuccessOut
-from schemas.common import create_success_response
+from schemas.common import create_success_response, StandardResponse, SuccessMeta
 from constants.models import ContactTypeEnum
 from core.exceptions import APIException
 from fastapi import status
 from constants.messages import AuthSuccess, AuthErrors, GenericMessages
 from utils.emails import send_email_with_template
 from datetime import datetime
+from datetime import datetime, timezone
+from uuid import uuid4
 
 
 # *********** ========== Request OTP Service ========== ***********
-def request_otp_service(payload: OTPRequestSchema, db: Session):
-    try:
-        contact_type: ContactTypeEnum = payload.contact_type
-        contact_value: str = payload.contact_value
+async def request_otp_service(payload: OTPRequestSchema, db: AsyncSession) -> StandardResponse:
+    contact_type: ContactTypeEnum = payload.contact_type
+    contact_value: str = payload.contact_value
 
+    try:
         # Create or update token (respect 2-min rule)
-        token = VerificationToken.create_or_update_token(
+        token = await VerificationToken.create_or_update_token(
             db=db,
             contact_type=contact_type,
             contact_value=contact_value,
             expires_in=10  # 10 minutes validity
         )
+    except ValueError as ve:
+        # Raised if token was requested too recently
+        raise APIException(
+            message=AuthErrors.OTP_ALREADY_SENT,
+            code=status.HTTP_429_TOO_MANY_REQUESTS,
+            errors=[{"field": "contact_value", "message": str(ve)}],
+        )
+    except Exception as e:
+        raise APIException(
+            message=AuthErrors.OTP_GENERATION_FAILED,
+            code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            errors=[{"field": "non_field_error","message": str(e)}],
+        )
+    
 
-        # Send OTP via email
-        if contact_type == ContactTypeEnum.EMAIL:
+    # Send OTP via email
+    if contact_type == ContactTypeEnum.EMAIL:
+        try:
             send_email_with_template(
                 to_email=contact_value,
                 subject="Your One-Time Password (OTP)",
@@ -39,30 +57,29 @@ def request_otp_service(payload: OTPRequestSchema, db: Session):
                     "logo_cid": "logo"
                 }
             )
-        else:
-            # Optional: add SMS sending logic for phone later
-            print(f"Sending OTP {token.token} to phone: {contact_value}")
+        except Exception as e:
+            raise APIException(
+                message=AuthErrors.OTP_DELIVERY_FAILED,
+                code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                errors=[{"field": "email", "message": str(e)}],
+            )            
+    else:
+        # Optional: add SMS sending logic for phone later
+        print(f"Sending OTP {token.token} to phone: {contact_value}")
 
-        return create_success_response(
-            code=status.HTTP_200_OK,
-            message=f"Check your {contact_type.value} for OTP",
-            data=OTPMinimalSuccessOut(detail="OTP dispatched successfully").model_dump()
-        )
+    # Build standardized success response
+    meta = SuccessMeta(
+        request_id=str(uuid4()),
+        api_version="v1",
+        timestamp=datetime.now(timezone.utc).isoformat() + "Z"
+    )
 
-    except ValueError as ve:
-        # Raised when OTP was already sent within 2 minutes
-        raise APIException(
-            message="OTP already sent recently. Please wait before requesting again.",
-            code=status.HTTP_429_TOO_MANY_REQUESTS,
-            errors=[{"field": "contact_value", "message": str(ve)}],
-        )
-
-    except Exception as e:
-        raise APIException(
-            message="Failed to generate OTP",
-            code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            errors=[{"message": str(e)}],
-        )
+    return StandardResponse(
+        code=status.HTTP_200_OK,
+        message=f"Check your {contact_type.value} for OTP",
+        data={"detail": "OTP dispatched successfully"},
+        meta=meta
+    )
 
 
 # *********** ========== Verify OTP Service ========== ***********
