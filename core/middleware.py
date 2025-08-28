@@ -7,10 +7,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import Response, JSONResponse
 
 from core.config import settings
 from core.logging import get_logger
+from core.request_context import set_request_id
 from core import events
 
 # =========================== #
@@ -30,6 +31,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     Limits requests per minute using Redis.
     """
 
+    def __init__(self, app: FastAPI):
+        super().__init__(app)
+        # Reuse global redis client
+        self.redis_client = redis.Redis(connection_pool=events.redis_pool)
+
     async def dispatch(self, request: Request, call_next: callable) -> Response:
         if not settings.RATE_LIMIT_ENABLED or not events.redis_pool:
             return await call_next(request)
@@ -37,18 +43,27 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         client_ip = request.client.host
         key = f"rate_limit:{client_ip}"
 
-        async with redis.Redis(connection_pool=events.redis_pool) as redis_client:
-            try:
-                count = await redis_client.incr(key)
-                if count == 1:
-                    await redis_client.expire(key, 60)  # 1 minute window
+        try:
+            count = await self.redis_client.incr(key)
+            if count == 1:
+                await self.redis_client.expire(key, 60)  # 1 minute window
 
-                if count > settings.RATE_LIMIT_PER_MINUTE:
-                    logger.warning(f"Rate limit exceeded for IP: {client_ip}")
-                    raise HTTPException(status_code=429, detail="Too Many Requests")
+            if count > settings.RATE_LIMIT_PER_MINUTE:
+                logger.warning(f"Rate limit exceeded for IP: {client_ip}")
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "success": False,
+                        "status": "error",
+                        "code": 429,
+                        "message": "Too Many Requests. Please slow down.",
+                        "data": None,
+                        "meta": {"ip": client_ip},
+                    },
+                )
 
-            except redis.RedisError as e:
-                logger.error(f"Redis rate limiting error: {e}")
+        except redis.RedisError as e:
+            logger.error(f"Redis rate limiting error: {e}")
 
         return await call_next(request)
 
@@ -77,7 +92,18 @@ class LoggingMiddleware(BaseHTTPMiddleware):
 
         except Exception as e:
             logger.error(f"Exception during request: {e}", exc_info=True)
-            raise
+            # Optional: return JSON response instead of raising
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "success": False,
+                    "status": "error",
+                    "code": 500,
+                    "message": "Internal Server Error",
+                    "data": None,
+                    "meta": {"error": str(e)},
+                },
+            )
 
 
 # =========================== #
@@ -88,18 +114,17 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         request_id = str(uuid.uuid4())
         request.state.request_id = request_id
-        start_time = time.time()
+        set_request_id(request_id)  #  make it globally available to logs
 
+        start_time = time.time()
         response = await call_next(request)
 
-        # Add debugging headers
         response.headers["X-Request-ID"] = request_id
         response.headers["X-API-Version"] = "v1"
-
         process_time = (time.time() - start_time) * 1000
         response.headers["X-Execution-Time"] = f"{process_time:.2f}ms"
-
         return response
+
     
 
 # =========================== #
@@ -114,10 +139,10 @@ def add_middlewares(app: FastAPI):
     # CORS Middleware
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.CORS_ALLOWED_ORIGINS.split(","),
+        allow_origins=[o for o in settings.CORS_ALLOWED_ORIGINS.split(",") if o],
         allow_credentials=settings.CORS_ALLOW_CREDENTIALS,
-        allow_methods=settings.CORS_ALLOWED_METHODS.split(","),
-        allow_headers=settings.CORS_ALLOWED_HEADERS.split(","),
+        allow_methods=[m for m in settings.CORS_ALLOWED_METHODS.split(",") if m],
+        allow_headers=[h for h in settings.CORS_ALLOWED_HEADERS.split(",") if h],
         max_age=settings.CORS_MAX_AGE,
     )
 

@@ -11,8 +11,10 @@ import logging
 import logging.handlers
 from datetime import datetime
 import pytz
+from logging.handlers import TimedRotatingFileHandler
 
 from core.config import settings
+from core.request_context import get_request_id 
 
 # =========================== #
 #     Timezone Configuration  #
@@ -48,6 +50,7 @@ class UTCFormatter(logging.Formatter):
             "filename": record.filename,
             "funcName": record.funcName,
             "lineno": record.lineno,
+            "request_id": getattr(record, "request_id", None),
         }
 
         if record.exc_info:
@@ -56,7 +59,23 @@ class UTCFormatter(logging.Formatter):
         if settings.ENVIRONMENT == "production":
             return json.dumps(record_dict, ensure_ascii=False)
 
-        return super().format(record)
+        # For dev/test use the human friendly formatter (with request_id)
+        base = super().format(record)
+        # append request_id for easier reading
+        rid = getattr(record, "request_id", None)
+        if rid:
+            return f"{base} (request_id={rid})"
+        return base
+
+
+# =========================== #
+#   Request ID Log Filter     #
+# =========================== #
+class RequestIdFilter(logging.Filter):
+    """Inject request_id from contextvar into logs."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.request_id = getattr(record, "request_id", None) or get_request_id()
+        return True
 
 
 # =========================== #
@@ -96,6 +115,9 @@ def setup_logging():
             datefmt="%Y-%m-%d %H:%M:%S %Z"
         )
 
+    # RequestID filter instance
+    request_id_filter = RequestIdFilter()
+
     # =========================== #
     # Console Handler (dev/test)  #
     # =========================== #
@@ -103,11 +125,13 @@ def setup_logging():
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(logging.DEBUG)
         console_handler.setFormatter(formatter)
+        console_handler.addFilter(request_id_filter)
         logger.addHandler(console_handler)
 
     # =========================== #
     # Combined Application Log    #
     # =========================== #
+    os.makedirs(settings.LOG_DIR, exist_ok=True)
     log_file_path = os.path.join(settings.LOG_DIR, settings.LOG_FILE)
     combined_handler = logging.handlers.RotatingFileHandler(
         filename=log_file_path,
@@ -117,6 +141,7 @@ def setup_logging():
     )
     combined_handler.setLevel(getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO))
     combined_handler.setFormatter(formatter)
+    combined_handler.addFilter(request_id_filter)
     logger.addHandler(combined_handler)
 
     # =========================== #
@@ -139,6 +164,7 @@ def setup_logging():
         handler.setLevel(level)
         handler.addFilter(LevelFilter(level))
         handler.setFormatter(formatter)
+        handler.addFilter(request_id_filter)
         logger.addHandler(handler)
 
 
@@ -157,9 +183,35 @@ app_logger = logging.getLogger("ai_interview")
 # =========================== #
 
 def get_logger(name: str) -> logging.Logger:
-    """
-    Returns a logger instance with the given module name.
-    :param name: Module-specific name
-    :return: Logger instance
-    """
-    return logging.getLogger(f"ai_interview.{name}")
+    logger = logging.getLogger(name)
+    if logger.handlers:  # Prevent duplicate handlers
+        return logger
+
+    logger.setLevel(settings.LOG_LEVEL.upper())
+
+    # Formatter (structured + request_id)
+    formatter = logging.Formatter(
+        fmt="%(asctime)s | %(levelname)-8s | [RequestID=%(request_id)s] %(name)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+
+    # Console Handler
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler.setFormatter(formatter)
+    console_handler.addFilter(RequestIdFilter())
+    logger.addHandler(console_handler)
+
+    # File Handler (rotates daily, keeps 30 days)
+    file_handler = TimedRotatingFileHandler(
+        filename=f"{settings.LOG_DIR}/{settings.LOG_FILE}",
+        when="midnight",
+        interval=1,
+        backupCount=30,
+        encoding="utf-8",
+        utc=True,
+    )
+    file_handler.setFormatter(formatter)
+    file_handler.addFilter(RequestIdFilter())
+    logger.addHandler(file_handler)
+
+    return logger

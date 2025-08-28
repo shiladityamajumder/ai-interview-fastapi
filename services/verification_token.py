@@ -13,12 +13,14 @@ from utils.emails import send_email_with_template
 from datetime import datetime
 from datetime import datetime, timezone
 from uuid import uuid4
+from fastapi import Request
 
 
 # *********** ========== Request OTP Service ========== ***********
-async def request_otp_service(payload: OTPRequestSchema, db: AsyncSession) -> StandardResponse:
+async def request_otp_service(payload: OTPRequestSchema, db: AsyncSession, request: Request) -> StandardResponse:
     contact_type: ContactTypeEnum = payload.contact_type
     contact_value: str = payload.contact_value
+    request_id = getattr(request.state, "request_id", str(uuid4()))
 
     try:
         # Create or update token (respect 2-min rule)
@@ -34,12 +36,14 @@ async def request_otp_service(payload: OTPRequestSchema, db: AsyncSession) -> St
             message=AuthErrors.OTP_ALREADY_SENT,
             code=status.HTTP_429_TOO_MANY_REQUESTS,
             errors=[{"field": "contact_value", "message": str(ve)}],
+            request_id=request_id
         )
     except Exception as e:
         raise APIException(
             message=AuthErrors.OTP_GENERATION_FAILED,
             code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             errors=[{"field": "non_field_error","message": str(e)}],
+            request_id=request_id
         )
     
 
@@ -62,6 +66,7 @@ async def request_otp_service(payload: OTPRequestSchema, db: AsyncSession) -> St
                 message=AuthErrors.OTP_DELIVERY_FAILED,
                 code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 errors=[{"field": "email", "message": str(e)}],
+                request_id=request_id
             )            
     else:
         # Optional: add SMS sending logic for phone later
@@ -69,7 +74,7 @@ async def request_otp_service(payload: OTPRequestSchema, db: AsyncSession) -> St
 
     # Build standardized success response
     meta = SuccessMeta(
-        request_id=str(uuid4()),
+        request_id=request_id,
         api_version="v1",
         timestamp=datetime.now(timezone.utc).isoformat() + "Z"
     )

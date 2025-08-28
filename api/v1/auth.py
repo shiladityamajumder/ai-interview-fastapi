@@ -13,6 +13,7 @@ from schemas.user import (
 from schemas.common import StandardResponse
 from core.exceptions import DEFAULT_ERROR_RESPONSES
 from services.verification_token import request_otp_service, verify_otp_service
+from fastapi import Request
 
 router = APIRouter(prefix="/otp", responses=DEFAULT_ERROR_RESPONSES)
 
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/otp", responses=DEFAULT_ERROR_RESPONSES)
 )
 async def request_otp(
     payload: OTPRequestSchema,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     ) -> StandardResponse:
     """
@@ -36,7 +38,7 @@ async def request_otp(
     Returns:
         A standardized response with status and message.
     """
-    return await request_otp_service(payload=payload, db=db)
+    return await request_otp_service(payload=payload, db=db, request=request)
 
 
 # *********** ========== Verify OTP ========== ***********
