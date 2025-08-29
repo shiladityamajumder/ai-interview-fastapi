@@ -1,10 +1,17 @@
 # core/events.py
 
+# =========================== #
+#        Standard Imports     #
+# =========================== #
 from fastapi import FastAPI
-from core.logging import get_logger
-from core.database import engine
-from core.config import settings
 import redis.asyncio as redis
+
+# =========================== #
+#       Internal Imports      #
+# =========================== #
+from core.config import settings
+from core.database import engine
+from core.logging import get_logger
 
 
 # Initialize module-specific logger

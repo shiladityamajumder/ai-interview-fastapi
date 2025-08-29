@@ -1,7 +1,14 @@
 # core/database.py
 
+# =========================== #
+#        Standard Imports     #
+# =========================== #
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker, declarative_base
+
+# =========================== #
+#       Internal Imports      #
+# =========================== #
 from core.config import settings
 
 # =========================== #

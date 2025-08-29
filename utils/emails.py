@@ -1,19 +1,30 @@
-import smtplib
-from email.mime.image import MIMEImage
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from pathlib import Path
+# utils/emails.py
+
+# =========================== #
+#        Standard Imports     #
+# =========================== #
 from datetime import datetime
+from email.mime.image import MIMEImage
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from pathlib import Path
+import smtplib
 
-from fastapi import status, HTTPException
-
+# =========================== #
+#       Internal Imports      #
+# =========================== #
 from core.config import settings
 from core.exceptions import APIException
-# build_error_response
+
+# =========================== #
+#        Router Imports       #
+# =========================== #
+from fastapi import HTTPException, status
 
 
 # ========== Constants ==========
-BASE_DIR = settings.BASE_DIR
+# BASE_DIR = settings.BASE_DIR
+BASE_DIR = Path(__file__).resolve().parents[1]
 TEMPLATES_DIR = BASE_DIR / "templates"
 LOGO_PATH = BASE_DIR / "static" / "images" / "logo.png"
 LOGO_CID = "logo"
@@ -75,6 +86,7 @@ def send_email_with_template(
             server.sendmail(settings.SMTP_FROM_EMAIL, to_email, msg.as_string())
 
     except Exception as e:
+        import traceback; traceback.print_exc()
         raise APIException(
             message="Email sending failed",
             code=status.HTTP_500_INTERNAL_SERVER_ERROR,

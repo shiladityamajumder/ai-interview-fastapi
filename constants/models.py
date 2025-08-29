@@ -24,16 +24,16 @@ class ContactTypeEnum(str, Enum):
 # ! Used in models/user.py
 class RoleEnum(str, Enum):
     """Defines the various roles a user can have."""
-    USER = "user"
-    ADMIN = "admin"
-    EDITOR = "editor"
-    MODERATOR = "moderator"
-    SUPERUSER = "superuser"
+    USER = "USER"
+    ADMIN = "ADMIN"
+    EDITOR = "EDITOR"
+    MODERATOR = "MODERATOR"
+    SUPERUSER = "SUPERUSER"
 
 
 # ! Used in models/user.py
 class ThemeEnum(str, Enum):
     """Defines the user's theme preference."""
-    LIGHT = "light"
-    DARK = "dark"
-    SYSTEM = "system"
+    LIGHT = "LIGHT"
+    DARK = "DARK"
+    SYSTEM = "SYSTEM"

@@ -1,16 +1,83 @@
 # schemas/common.py
 
-from fastapi.responses import JSONResponse
-from fastapi.encoders import jsonable_encoder
-from pydantic import BaseModel
+# =========================== #
+#        Standard Imports     #
+# =========================== #
+from datetime import datetime, timezone
 from typing import Any, List, Optional
 from uuid import uuid4
-from datetime import datetime, timezone
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+
+# * ================================================================
+# *  HOW SUCCESS RESPONSES FLOW IN THIS PROJECT
+# * ================================================================
+# *
+# * 1. When a service (like request_otp_service) finishes its work
+# *    without errors, it needs to return a standardized response.
+# *
+# * 2. The service builds a SuccessResponse object. This includes:
+# *       - success = True
+# *       - status = "success"
+# *       - code = HTTP status code (e.g., 200, 201)
+# *       - message = short human-readable message
+# *       - data = actual payload (dict, list, etc.)
+# *       - meta = extra info (request_id, api_version, timestamp, execution_time)
+# *
+# * 3. The metadata is built using SuccessMeta:
+# *       - pagination info (if needed, for lists)
+# *       - request_id (unique per request, helps with tracing)
+# *       - api_version (default "v1")
+# *       - timestamp (ISO UTC format with "Z")
+# *       - execution_time_ms (how long request took)
+# *
+# * 4. In routers, the response_model=SuccessResponse ensures that
+# *    OpenAPI docs (Swagger/Redoc) show the correct success schema.
+# *
+# *
+# * Example returned to client:
+# *   {
+# *     "success": true,
+# *     "status": "success",
+# *     "code": 200,
+# *     "message": "Check your email for OTP",
+# *     "data": {"detail": "OTP dispatched successfully"},
+# *     "meta": {
+# *       "request_id": "uuid",
+# *       "api_version": "v1",
+# *       "timestamp": "2025-08-28T17:23:02Z",
+# *       "execution_time_ms": 25
+# *     }
+# *   }
+# *
+# * Summary:
+# *   - Services build SuccessResponse (or use helper).
+# *   - Routers document it with response_model.
+# *   - Clients always see a consistent success format.
+# * ================================================================
+
 
 # -------------------------------
 # Pydantic Schemas for Success
 # -------------------------------
 class Pagination(BaseModel):
+    """
+    A Pydantic model representing pagination metadata for API responses.
+
+    This model structures pagination details for API endpoints that return paginated data,
+    including total item count, page count, current page, limit, offset, and whether more
+    pages are available.
+
+    Attributes:
+        total_count (int): The total number of items in the dataset.
+        page_count (int): The total number of pages based on the limit.
+        current_page (int): The current page number.
+        limit (int): The maximum number of items per page.
+        offset (int): The starting index of the current page.
+        has_next (bool): Indicates whether there is a next page available.
+    """    
     total_count: int
     page_count: int
     current_page: int
@@ -18,9 +85,23 @@ class Pagination(BaseModel):
     offset: int
     has_next: bool
 
+
 class SuccessMeta(BaseModel):
     """
-    Pydantic model for success response metadata with UTC timezone-aware timestamp.
+    A Pydantic model representing metadata for successful API responses.
+
+    This model provides metadata for successful API responses, including optional pagination
+    details, a request identifier, API version, a UTC timezone-aware timestamp, and optional
+    execution time. It is used to standardize metadata in success responses.
+
+    Attributes:
+        pagination (Optional[Pagination]): Pagination details, if applicable. Defaults to None.
+        request_id (Optional[str]): The unique identifier for the request, if available. Defaults to None.
+        api_version (str): The API version used for the request. Defaults to "v1".
+        timestamp (str): A UTC timezone-aware timestamp in ISO 8601 format with a "Z" suffix.
+                            Automatically generated using the current UTC time.
+        execution_time_ms (Optional[int]): The execution time of the request in milliseconds, if available.
+                                            Defaults to None.
     """
     pagination: Optional[Pagination] = None
     request_id: Optional[str] = None
@@ -28,9 +109,23 @@ class SuccessMeta(BaseModel):
     timestamp: str = datetime.now(timezone.utc).isoformat() + "Z"
     execution_time_ms: Optional[int] = None
 
+
 class SuccessResponse(BaseModel):
     """
-    Pydantic model for standardized API success responses.
+    A Pydantic model for standardized API success responses.
+
+    This model structures successful API responses with a success flag, status, HTTP status code,
+    message, optional data, and metadata. It serves as a unified response format for all successful
+    endpoint responses, ensuring consistency across the API.
+
+    Attributes:
+        success (bool): Indicates if the request was successful. Defaults to True.
+        status (str): The status of the response, set to "success" for successful responses.
+        code (int): The HTTP status code associated with the response (e.g., 200, 201).
+        message (str): A human-readable message describing the result.
+        data (Optional[Any]): Optional data returned by the endpoint (e.g., list, dict, or other types).
+        meta (SuccessMeta): Metadata containing pagination, request ID, API version, timestamp,
+                            and execution time.
     """
     success: bool = True
     status: str = "success"
@@ -38,96 +133,3 @@ class SuccessResponse(BaseModel):
     message: str
     data: Optional[Any] = None
     meta: SuccessMeta
-
-# -------------------------------
-# Helper Function for Success Response
-# -------------------------------
-def create_success_response(
-    code: int,
-    message: str,
-    data: Optional[Any] = None,
-    pagination: Optional[dict] = None,
-    request_id: Optional[str] = None,
-    api_version: str = "v1",
-    execution_time_ms: Optional[int] = None
-) -> JSONResponse:
-    """
-    Create a standardized success response with flexible data and optional pagination.
-    
-    Args:
-        code: HTTP status code (e.g., 200, 201)
-        message: Human-readable success message
-        data: Any data to include (list, dict, string, etc.)
-        pagination: Optional pagination details as a dict
-        request_id: Optional request ID (UUID)
-        api_version: API version (defaults to "v1")
-        execution_time_ms: Optional execution time in milliseconds
-    
-    Returns:
-        JSONResponse with the formatted success response
-    """
-    meta = SuccessMeta(
-        pagination=Pagination(**pagination) if pagination else None,
-        request_id=request_id or str(uuid4()),
-        api_version=api_version,
-        timestamp=datetime.now(timezone.utc).isoformat() + "Z",
-        execution_time_ms=execution_time_ms
-    )
-    response = SuccessResponse(
-        code=code,
-        message=message,
-        data=data,
-        meta=meta
-    )
-    return JSONResponse(
-        status_code=code,
-        content=jsonable_encoder(response.model_dump())
-    )
-
-
-class StandardResponse(BaseModel):
-    """
-    Unified success response for all endpoints.
-    """    
-    success: bool = True
-    status: str = "success"
-    code: int
-    message: str
-    data: Optional[Any] = None
-    meta: SuccessMeta
-
-    model_config = {
-        "json_schema_extra": {
-            "example": {
-                "success": True,
-                "status": "success",
-                "code": 200,
-                "message": "Some Readable Success Message",
-                "data": {
-                    "result": [
-                        {
-                            "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-                            "...": "some data",
-                            "created_at": "2025-08-21T08:05:50.330Z",
-                            "last_modified_at": "2025-08-21T08:05:50.330Z",
-                            "is_active": True
-                        }
-                    ]
-                },
-                "meta": {
-                    "pagination": {
-                        "total_count": 31,
-                        "page_count": 4,
-                        "current_page": 1,
-                        "limit": 10,
-                        "offset": 0,
-                        "has_next": True
-                    },
-                    "request_id": "e4a1c9b0-45ef-4fd1-9f89-23de42c13b90",
-                    "api_version": "v1",
-                    "timestamp": "2025-08-21T08:05:50.330Z",
-                    "execution_time_ms": 12
-                }
-            }
-        }
-    }

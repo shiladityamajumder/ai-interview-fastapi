@@ -1,18 +1,28 @@
 # core/middleware.py
 
+# =========================== #
+#        Standard Imports     #
+# =========================== #
 import time
 import uuid
-import redis.asyncio as redis
-from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import Response, JSONResponse
+from starlette.responses import JSONResponse, Response
+import redis.asyncio as redis
 
+# =========================== #
+#       Internal Imports      #
+# =========================== #
 from core.config import settings
+from core.events import redis_pool
 from core.logging import get_logger
 from core.request_context import set_request_id
-from core import events
+
+# =========================== #
+#        Router Imports       #
+# =========================== #
+from fastapi import FastAPI, HTTPException
 
 # =========================== #
 #       Logger & Redis        #
@@ -34,10 +44,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: FastAPI):
         super().__init__(app)
         # Reuse global redis client
-        self.redis_client = redis.Redis(connection_pool=events.redis_pool)
+        self.redis_client = redis.Redis(connection_pool=redis_pool)
 
     async def dispatch(self, request: Request, call_next: callable) -> Response:
-        if not settings.RATE_LIMIT_ENABLED or not events.redis_pool:
+        if not settings.RATE_LIMIT_ENABLED or not redis_pool:
             return await call_next(request)
 
         client_ip = request.client.host

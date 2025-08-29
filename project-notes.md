@@ -1,13 +1,6 @@
 ==================================================
 TODO List:
-1. Refactor Codes Till now.
-2. Make Final Response for all API separated so that the API Docs look different
-3. For error case do the same
-4. Fix the send mail API and handle the error properly add transaction if send  mail failed the otp also dont need to be saved.
-5. Add time takes calculation.
-6. Chaeck if the error logs are working properly. Add the message in the logs as well. Also make the error log structure better.
-7. Fix the PGAdmin issue as the DB was not seen. => DONE
-8. Also make rate limiting per endpoint (path) instead of per IP globally? That way /auth/otp/request can have stricter limits than general API.
+1. convert execution time to sec everywhere.
 ==================================================
 
 
