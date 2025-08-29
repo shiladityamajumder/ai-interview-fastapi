@@ -3,163 +3,144 @@
 A scalable FastAPI backend for an AI-powered interview platform.  
 Features CV parsing, AI-driven interviews, candidate evaluation, and subscription management.
 
-## Setup
-
-1. Create a virtual environment: `python3 -m venv venv`
-2. Activate the virtual environment: `source venv/bin/activate`
-3. Install dependencies: `pip install -r requirements.txt`
-4. Configure environment variables in `.env` (copy from `.env.example`)
-5. Run migrations: `alembic upgrade head`
-6. Start the server: `uvicorn main:app --reload`
 
 ## Project Structure
 
-backend/
-│── api/                      # All FastAPI routes (REST APIs)
-│   ├── __init__.py
-│   └── v1/                   # Versioned API (v1)
-│       ├── __init__.py
-│       ├── auth.py           # Login, register, JWT tokens
-│       ├── users.py          # User management (admins, recruiters, interviewers)
-│       ├── candidates.py     # Candidate-specific APIs (profile, resumes, history)
-│       ├── companies.py      # Company APIs (jobs, teams, recruiters)
-│       ├── interviews.py     # Schedule, run, fetch AI-driven interviews
-│       ├── cv_parser.py      # Resume parsing endpoints
-│       ├── subscriptions.py  # Subscription management (plans, renewals, billing)
-│       ├── payments.py       # Payment webhooks & APIs
-│       └── admin.py          # Admin panel routes (superuser only)
-│
-│── core/                     # Core system utilities
-│   ├── __init__.py
-│   ├── config.py             # Settings loader (dotenv, env vars, etc.)
-│   ├── database.py           # SQLAlchemy DB session setup
-│   ├── security.py           # JWT, password hashing, RBAC utilities
-│   ├── logging.py            # Logging configuration
-│   ├── middleware.py         # Custom middlewares (CORS, request timing, etc.)
-│   └── exceptions.py         # Custom exception handlers
-│
-│── crud/                     # CRUD layer (DB queries separated from services)
-│   ├── __init__.py
-│   ├── user_crud.py
-│   ├── candidate_crud.py
-│   ├── company_crud.py
-│   ├── interview_crud.py
-│   ├── cv_crud.py
-│   ├── subscription_crud.py
-│   └── payment_crud.py
-│
-│── models/                   # SQLAlchemy ORM models
-│   ├── __init__.py
-│   ├── user.py               # Users (admin, recruiter, interviewer, candidate)
-│   ├── candidate.py          # Candidate details (resume, profile)
-│   ├── company.py            # Company info, recruiters, job postings
-│   ├── interview.py          # AI interview sessions, transcripts, results
-│   ├── cv.py                 # Parsed CV storage (raw + structured)
-│   ├── subscription.py       # Subscription plans and user-company mapping
-│   └── payment.py            # Payment records, invoices, transactions
-│
-│── schemas/                  # Pydantic models (data validation & serialization)
-│   ├── __init__.py
-│   ├── user.py
-│   ├── candidate.py
-│   ├── company.py
-│   ├── interview.py
-│   ├── cv.py
-│   ├── subscription.py
-│   └── payment.py
-│
-│── services/                 # Business logic & integrations
-│   ├── __init__.py
-│   ├── ai_interview.py       # AI-driven interview orchestration (Q&A)
-│   ├── ai_cv_parser.py       # AI + NLP CV parsing service
-│   ├── ai_evaluator.py       # Candidate scoring, ranking, feedback
-│   ├── subscription_service.py # Subscription management logic
-│   ├── payment_gateway.py    # Payment integration (Stripe, Razorpay, etc.)
-│   ├── email_service.py      # Email notifications (SendGrid, SES, etc.)
-│   └── sms_whatsapp.py       # WhatsApp/SMS notifications
-│
-│── prompts/                  # AI prompt engineering (LLM prompts)
-│   ├── __init__.py
-│   ├── cv/                   # CV parsing prompts
-│   │   └── parsing_prompts.py
-│   ├── interview/            # Interview question generation prompts
-│   │   └── questions_prompts.py
-│   ├── evaluation/           # Candidate evaluation prompts
-│   │   └── scoring_prompts.py
-│   └── common/               # Shared prompts (system, fallback)
-│       └── system_prompts.py
-│
-│── tasks/                    # Celery background tasks
-│   ├── __init__.py
-│   ├── interview_tasks.py    # Async interview scoring, transcription
-│   ├── cv_tasks.py           # Async CV parsing jobs
-│   ├── subscription_tasks.py # Async billing, renewal checks
-│   └── analytics_tasks.py    # Reporting, usage analytics
-│
-│── cache/                    # Redis caching utils
-│   ├── __init__.py
-│   ├── redis_config.py
-│   └── cache_utils.py
-│
-│── migrations/               # Alembic migrations
-│   ├── __init__.py
-│   ├── env.py
-│   ├── config/               # Migration configs
-│   │   ├── development.ini
-│   │   └── production.ini
-│   ├── templates/            # Alembic templates
-│   │   ├── script.py.mako
-│   │   └── custom.py.mako
-│   └── versions/             # Auto-generated migration scripts
-│       ├── __init__.py
-│       └── .gitkeep
-│
-│── logs/                     # Log files
-│   ├── __init__.py
-│   └── .gitkeep
-│
-│── tests/                    # Unit & integration tests
-│   ├── __init__.py
-│   ├── test_auth.py
-│   ├── test_users.py
-│   ├── test_candidates.py
-│   ├── test_companies.py
-│   ├── test_interviews.py
-│   ├── test_cv_parser.py
-│   ├── test_subscriptions.py
-│   ├── test_payments.py
-│   ├── test_tasks.py
-│   └── test_migrations.py
-│
-│── scripts/                  # One-off scripts
-│   ├── __init__.py
-│   ├── seed_db.py            # Seed initial data
-│   ├── migrate_db.py         # Manual migration helper
-│   └── generate_test_data.py # Generate dummy resumes/interviews
-│
-│── docs/                     # Documentation
-│   ├── api.md                # API documentation
-│   ├── architecture.md       # System design documentation
-│   └── setup.md              # Setup guide
-│
-│── static/                   # Static files (served via CDN/Nginx in prod)
-│   ├── css/.gitkeep
-│   ├── js/.gitkeep
-│   └── images/.gitkeep
-│
-│── templates/                # Jinja2 templates (emails, dashboards, etc.)
-│   ├── base.html
-│   ├── dashboard.html
-│   └── interview.html
-│
-│── .env                      # Local env variables
-│── .env.example              # Example env file
-│── .gitignore
-│── alembic.ini               # Alembic config
-│── requirements.txt          # Python dependencies
-│── main.py                   # FastAPI entrypoint
-│── Dockerfile
-│── docker-compose.yml
-└── README.md
+```text
+📦 backend
+ ┣ 📂api/                # FastAPI routes (organized by feature)
+ ┃ ┣ 📂v1/               # Versioned API endpoints
+ ┃ ┃ ┣ 📜auth.py         # Authentication routes (login, signup, OTP, etc.)
+ ┃ ┃ ┣ 📜users.py        # User management routes
+ ┃ ┃ ┣ 📜candidates.py   # Candidate-specific APIs
+ ┃ ┃ ┣ 📜companies.py    # Company-specific APIs
+ ┃ ┃ ┣ 📜interviews.py   # Interview management APIs
+ ┃ ┃ ┣ 📜payments.py     # Payment handling APIs
+ ┃ ┃ ┣ 📜subscriptions.py# Subscription plans APIs
+ ┃ ┃ ┣ 📜cv_parser.py    # Resume/CV parsing APIs
+ ┃ ┃ ┗ 📜admin.py        # Admin-specific routes
+ ┃ ┗ 📜routers.py        # Central API router include
+ ┣ 📂cache/              # Redis & caching utilities
+ ┣ 📂constants/          # Constant values, enums, messages, and validators
+ ┣ 📂core/               # Core application config & middleware
+ ┃ ┣ 📜config.py         # Application settings
+ ┃ ┣ 📜database.py       # Database session/engine setup
+ ┃ ┣ 📜security.py       # Security utilities (JWT, hashing, etc.)
+ ┃ ┣ 📜exceptions.py     # Custom exception handling
+ ┃ ┣ 📜logging.py        # Logging configuration
+ ┃ ┣ 📜middleware.py     # Global middleware
+ ┃ ┗ 📜events.py         # Lifecycle events (startup/shutdown)
+ ┣ 📂crud/               # Database CRUD operations per module
+ ┣ 📂docs/               # Developer documentation (API & setup guides)
+ ┣ 📂logs/               # Application log files
+ ┣ 📂migrations/         # Alembic database migration files
+ ┣ 📂models/             # SQLAlchemy ORM models
+ ┣ 📂prompts/            # AI-related system, CV parsing & interview prompts
+ ┣ 📂schemas/            # Pydantic schemas (request/response validation)
+ ┣ 📂scripts/            # Utility scripts (DB seed, migrations, test data)
+ ┣ 📂services/           # Business logic services (AI, payment, email, SMS, etc.)
+ ┣ 📂static/             # Static assets (CSS, JS, images)
+ ┣ 📂tasks/              # Background tasks & Celery workers
+ ┣ 📂templates/          # Jinja2 templates for emails & web pages
+ ┣ 📂tests/              # Unit & integration tests
+ ┣ 📂utils/              # Helper functions (e.g., email formatting)
+ ┣ 📜main.py             # Application entrypoint (FastAPI app)
+ ┣ 📜requirements.txt    # Python dependencies
+ ┣ 📜docker-compose.yml  # Docker multi-container setup
+ ┣ 📜Dockerfile          # Docker build file
+ ┣ 📜alembic.ini         # Alembic migration config
+ ┣ 📜.env.example        # Example environment variables
+ ┣ 📜README.md           # Project documentation
+```
+
+## ✨ Features
+- 🔐 Authentication (JWT, OTP, email verification)
+- 👤 Candidate & Company Management
+- 📄 CV Parsing with AI (powered by GPT models)
+- 🤖 AI-Driven Interview Questions & Evaluation
+- 💳 Payments & Subscription Plans
+- 📊 Interview Analytics & Reports
+- 📬 Email, SMS & WhatsApp Notifications
+- 🗄️ Background Tasks with Celery & Redis
 
 
+## 🛠 Tech Stack
+- **Backend Framework**: [FastAPI](https://fastapi.tiangolo.com/)
+- **Database**: PostgreSQL + SQLAlchemy ORM
+- **Migrations**: Alembic
+- **Cache/Queue**: Redis + Celery
+- **Authentication**: JWT, OAuth2, OTP
+- **AI Integration**: OpenAI GPT (CV parsing, interview evaluation)
+- **Containerization**: Docker & Docker Compose
+- **Testing**: Pytest
+
+
+## Setup Instructions
+This project is built using FastAPI. Follow the instructions below to set up the development environment on Windows, macOS, or Ubuntu.
+
+### Prerequisites
+- **Python**: Version 3.8 or higher
+- **Git**: To clone the repository
+- **Virtualenv**: To create isolated Python environments
+- **Pip**: Python package manager
+- **Database**: Ensure a compatible database (e.g., PostgreSQL, SQLite) is installed if specified in the project settings.
+
+### Step 1: Clone the Repository
+Clone the project repository from Bitbucket:
+```bash
+git clone https://github.com/shiladityamajumder/ai-interview-fastapi
+cd ai-interview-fastapi
+```
+### Step 2: Set Up a Virtual Environment
+
+#### On Windows
+1. Install `virtualenv` if not already installed:
+   ```bash
+   pip install virtualenv
+   ```
+2. Create a virtual environment:
+   ```bash
+   python -m virtualenv venv
+   ```
+3. Activate the virtual environment:
+   ```bash
+   venv\Scripts\activate
+   ```
+
+#### On macOS/Ubuntu
+1. Install `virtualenv` if not already installed:
+   ```bash
+   pip3 install virtualenv
+   ```
+2. Create a virtual environment:
+   ```bash
+   python3 -m virtualenv venv
+   ```
+3. Activate the virtual environment:
+   ```bash
+   source venv/bin/activate
+   ```
+
+### Step 3: Install Dependencies
+Install the project dependencies listed in `requirements.txt`:
+```bash
+pip install -r requirements.txt
+```
+
+### Step 4: Configure Environment Variables
+1. Create a `.env` file in the project root directory (if not already present).
+2. Add necessary environment variables (e.g., database credentials, API keys for GPT-4 integration). 
+
+### Step 5: Run migrations
+alembic upgrade head
+
+### Step 6: Start the server
+uvicorn main:app --reload
+
+
+## 👨‍💻 Author & Contact
+- **Author**: Shiladitya Majumder  
+- 📧 **Email**: [shiladityamajumder07@gmail.com](mailto:shiladityamajumder07@gmail.com)  
+- 🐙 **GitHub**: [shiladityamajumder](https://github.com/shiladityamajumder)  
+- 💼 **LinkedIn**: [Shiladitya Majumder](https://www.linkedin.com/in/shiladitya-majumder/)  
+- ✍️ **Medium**: [@shiladityamajumder](https://shiladityamajumder.medium.com/)  

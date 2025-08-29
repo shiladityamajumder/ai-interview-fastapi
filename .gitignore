@@ -30,3 +30,8 @@ logs/*
 
 # Cache
 *.cache
+
+# Local
+commands.txt
+Plans.md
+project-notes.md
