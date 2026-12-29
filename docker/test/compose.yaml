@@ -1,0 +1,39 @@
+# Changes compose.prod.yaml for testing. See test.env for the commands.
+
+name: ai-interview-test # keeps its data apart from the real stack
+
+services:
+  migrate:
+    env_file: !override docker/test/test.env
+  app:
+    env_file: !override docker/test/test.env
+    environment:
+      RATE_LIMITS: ${RATE_LIMITS:-true}
+  worker:
+    env_file: !override docker/test/test.env
+    depends_on:
+      model: { condition: service_started }
+
+  mail: # catches every email
+    image: axllent/mailpit:v1.28
+    ports: ["127.0.0.1:${MAIL_PORT:-8025}:8025"]
+
+  model: # speaks the same protocol as a real model service
+    build:
+      context: .
+      target: production
+    command: python /model.py
+    healthcheck: { disable: true }
+    init: true
+    environment:
+      PYTHONPATH: /app
+    volumes:
+      - ./docker/test/model.py:/model.py:ro
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    command: run --quiet /load.js
+    network_mode: service:caddy # so that https://localhost is Caddy
+    volumes:
+      - ./docker/test/load.js:/load.js:ro

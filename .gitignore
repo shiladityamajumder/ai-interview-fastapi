@@ -1,37 +1,6 @@
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-env/
-venv/
-fastvenv/
-*.egg-info/
-
-# Environment variables
 .env
-
-# Database
-*.sqlite3
-
-# Migrations
-migrations/versions/*.py
-
-# Logs
-logs/*
-!logs/.gitkeep
-
-# Docker
-*.dockerignore
-
-# IDE
-.vscode/
-.idea/
-
-# Cache
-*.cache
-
-# Local
-commands.txt
-Plans.md
-project-notes.md
+.venv/
+__pycache__/
+.*_cache/
+.hypothesis/
+.coverage

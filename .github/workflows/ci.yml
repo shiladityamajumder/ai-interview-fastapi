@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with: { version: "0.14.0", enable-cache: true }
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check --output-format github .
+      - run: uv run mypy
+      - run: uv audit --locked --no-dev
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U app" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with: { version: "0.14.0", enable-cache: true }
+      - run: uv sync --locked
+      - run: uv run pytest -n auto --cov
+      - name: The migrations match the models
+        run: uv run alembic upgrade head && uv run alembic check
+
+  production-stack:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE: docker compose --env-file docker/test/test.env
+    steps:
+      - uses: actions/checkout@v7
+      - run: $COMPOSE up --build -d
+      - name: Go through a whole interview, using HTTPS and email
+        run: python3 docker/test/smoke.py
+      - if: failure()
+        run: $COMPOSE logs --no-color --tail 200

@@ -1,0 +1,84 @@
+[project]
+name = "ai-interview"
+version = "1.0.0"
+requires-python = ">=3.14"
+dependencies = [
+    "aiosmtplib>=5.1.5",
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "fastapi>=0.169.1",
+    "jinja2>=3.1.6",
+    "openai>=3.76.1",
+    "prometheus-client>=0.27.0",
+    "pydantic-settings>=2.16.4",
+    "pydantic[email]>=2.14.4",
+    "pypdf>=7.4.2",
+    "python-docx>=1.2.0",
+    "python-multipart>=0.0.37",
+    "rapidfuzz>=4.0.1",
+    "redis>=8.2.1",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "structlog>=26.1.0",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "fpdf2>=2.9.0",
+    "httpx>=0.29.0",
+    "mypy>=2.5.0",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17.8",
+    "schemathesis>=4.36.5",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "UP", "B", "A", "ASYNC", "C4", "DTZ", "LOG", "N", "PERF", "PIE", "PT",
+    "RET", "RUF", "S", "SIM", "T20", "TID",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"docker/*" = ["S", "T201"]
+"app/seed.py" = ["T201"]
+"evals/*" = ["S", "T201"]
+"app/errors.py" = ["S101"] # assert narrows the exception type for mypy
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["app"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = ["--strict-markers", "--strict-config", "-ra", "--dist", "loadgroup"]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+concurrency = ["greenlet", "thread"]
+omit = ["app/worker.py", "app/seed.py"] # docker/test/smoke.py runs the worker
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 90
