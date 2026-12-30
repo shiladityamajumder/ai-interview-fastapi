@@ -151,6 +151,12 @@ async function candidatePage() {
   if (waiting) refreshIn(2000);
 
   const file = h('input', { type: 'file', accept: '.pdf,.docx', hidden: true, onchange: async () => {
+    // Saves the upload. Caddy would refuse a much larger file without saying why.
+    if (file.files[0].size > 5 * 1024 * 1024) {
+      say('The file can be at most 5 MB.');
+      file.value = ''; // so that choosing the same file again is noticed
+      return;
+    }
     const form = new FormData();
     form.append('file', file.files[0]);
     try {

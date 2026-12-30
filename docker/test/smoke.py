@@ -5,6 +5,7 @@ worker, the mail server and the protocol of the model service. See test.env for 
 the stack. It needs nothing but Python.
 """
 
+import contextlib
 import http.client
 import io
 import json
@@ -36,7 +37,10 @@ def call(method, path, body=None, token=None):
         body = json.dumps(body)
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    connection.request(method, path, body, headers)
+    connection.connect()
+    # Caddy answers and hangs up before a file that is too large has arrived completely.
+    with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+        connection.request(method, path, body, headers)
     response = connection.getresponse()
     content = response.read()
     is_json = "json" in response.headers.get("Content-Type", "")
